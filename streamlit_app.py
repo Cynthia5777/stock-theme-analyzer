@@ -1,6 +1,16 @@
+import os
 import streamlit as st
 import plotly.graph_objects as go
 import pandas as pd
+
+# 云端部署时从 st.secrets 注入环境变量，本地从 .env 读取
+try:
+    for _k, _v in st.secrets.items():
+        if _k not in os.environ:
+            os.environ[_k] = str(_v)
+except Exception:
+    pass
+
 from src.config import MARKET_OPTIONS, DEEPSEEK_API_KEY
 from src.analyzer import run_analysis
 

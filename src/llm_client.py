@@ -1,6 +1,6 @@
 import json
 from openai import OpenAI
-from src.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL
+from src.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, NEWS_LIMIT
 
 
 def _get_client() -> OpenAI:
@@ -84,8 +84,6 @@ def generate_analysis(
     {{"index": 1, "key_point": "这条新闻的核心信息（30字以内）"}}
   ]
 }}"""
-
-    from src.config import NEWS_LIMIT  # 避免循环导入
 
     client = _get_client()
     resp = client.chat.completions.create(
