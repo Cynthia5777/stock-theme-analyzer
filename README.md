@@ -7,6 +7,8 @@
 ![DeepSeek](https://img.shields.io/badge/LLM-DeepSeek-purple)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
+**Live Demo: [stock-theme-analyzer.streamlit.app](https://stock-theme-analyzer-uyyvxyq9bwnncbnxzkalzd.streamlit.app/)**
+
 ## 功能 Features
 
 - **主题 → 标的**：输入投资主题，AI 自动识别 A股 / 港股 / 美股相关标的
