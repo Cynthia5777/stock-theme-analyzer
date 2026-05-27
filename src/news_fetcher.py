@@ -1,45 +1,56 @@
-import os
-import contextlib
+import requests
 import yfinance as yf
 from datetime import datetime
 
-try:
-    import akshare as ak
-    AKSHARE_AVAILABLE = True
-except Exception:
-    AKSHARE_AVAILABLE = False
-
-_PROXY_KEYS = ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]
-
-@contextlib.contextmanager
-def _no_proxy():
-    saved = {k: os.environ.pop(k, None) for k in _PROXY_KEYS}
-    try:
-        yield
-    finally:
-        for k, v in saved.items():
-            if v is not None:
-                os.environ[k] = v
+_DIRECT = {"http": None, "https": None}
+_HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
 
 
 def fetch_cn_news(keyword: str, limit: int = 8) -> list[dict]:
-    """从东方财富获取A股相关新闻。"""
-    if not AKSHARE_AVAILABLE:
-        return []
+    """直接调东方财富新闻 API，proxies=None 绕过本地代理。"""
     results = []
     try:
-        with _no_proxy():
-            df = ak.stock_news_em(symbol=keyword)
-        for _, row in df.head(limit).iterrows():
+        url = "https://np-listapi.eastmoney.com/comm/wap/getListInfo"
+        params = {
+            "client": "wap",
+            "type": "1",
+            "keyword": keyword,
+            "pageSize": limit,
+            "pageIndex": 1,
+        }
+        resp = requests.get(url, params=params, proxies=_DIRECT, headers=_HEADERS, timeout=10)
+        items = resp.json().get("data", {}).get("list", [])
+        for item in items[:limit]:
             results.append({
-                "title": row.get("新闻标题", ""),
-                "url": row.get("新闻链接", ""),
-                "source": row.get("文章来源", "东方财富"),
-                "date": str(row.get("发布时间", ""))[:10],
+                "title": item.get("title", ""),
+                "url": item.get("url", item.get("articleUrl", "")),
+                "source": item.get("mediaName", "东方财富"),
+                "date": str(item.get("updateTime", item.get("showTime", "")))[:10],
                 "lang": "zh",
             })
     except Exception:
         pass
+
+    # 备用：东财个股新闻接口
+    if not results:
+        try:
+            url2 = "https://np-anotice-stock.eastmoney.com/api/security/ann"
+            params2 = {
+                "sr": "-1", "page_size": limit, "page_index": 1,
+                "ann_type": "ALL", "client_source": "web", "f_node": "0", "s_node": "0",
+            }
+            resp2 = requests.get(url2, params=params2, proxies=_DIRECT, headers=_HEADERS, timeout=10)
+            items2 = resp2.json().get("data", {}).get("list", [])
+            for item in items2[:limit]:
+                results.append({
+                    "title": item.get("ann_title", ""),
+                    "url": "",
+                    "source": "东方财富公告",
+                    "date": str(item.get("notice_date", ""))[:10],
+                    "lang": "zh",
+                })
+        except Exception:
+            pass
     return results
 
 
@@ -49,7 +60,6 @@ def fetch_us_news(ticker: str, limit: int = 8) -> list[dict]:
     try:
         tf = yf.Ticker(ticker)
         for item in (tf.news or [])[:limit]:
-            # yfinance 新版本结构
             content = item.get("content", {})
             title = content.get("title", item.get("title", ""))
             url = (
@@ -76,19 +86,16 @@ def fetch_us_news(ticker: str, limit: int = 8) -> list[dict]:
 
 
 def fetch_news(theme: str, stocks: list[dict], market: str, limit: int = 8) -> list[dict]:
-    """根据市场和主题汇总新闻，去重后返回。"""
     news: list[dict] = []
 
     if market in ("CN", "ALL"):
         news += fetch_cn_news(theme, limit)
 
-    # 用第一个美股/港股标的拉英文新闻
     for s in stocks:
         if s["market"] in ("US", "HK") and len(news) < limit * 2:
             ticker = s["code"] if s["market"] == "US" else f"{s['code']}.HK"
             news += fetch_us_news(ticker, limit // 2)
 
-    # 按日期降序、去重
     seen = set()
     unique = []
     for n in sorted(news, key=lambda x: x.get("date", ""), reverse=True):
