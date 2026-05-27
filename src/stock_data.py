@@ -1,3 +1,5 @@
+import os
+import contextlib
 import pandas as pd
 import yfinance as yf
 from datetime import datetime, timedelta
@@ -8,6 +10,19 @@ try:
     AKSHARE_AVAILABLE = True
 except Exception:
     AKSHARE_AVAILABLE = False
+
+_PROXY_KEYS = ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]
+
+@contextlib.contextmanager
+def _no_proxy():
+    """调用国内数据源时临时摘掉代理，结束后还原。"""
+    saved = {k: os.environ.pop(k, None) for k in _PROXY_KEYS}
+    try:
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
 
 
 def _end_date() -> str:
@@ -23,13 +38,14 @@ def fetch_cn_stock(code: str) -> dict:
     if not AKSHARE_AVAILABLE:
         return {}
     try:
-        df = ak.stock_zh_a_hist(
-            symbol=code,
-            period="daily",
-            start_date=_start_date(),
-            end_date=_end_date(),
-            adjust="qfq",
-        )
+        with _no_proxy():
+            df = ak.stock_zh_a_hist(
+                symbol=code,
+                period="daily",
+                start_date=_start_date(),
+                end_date=_end_date(),
+                adjust="qfq",
+            )
         df = df.rename(columns={"日期": "date", "收盘": "close", "成交量": "volume"})
         df["date"] = pd.to_datetime(df["date"])
         current = float(df["close"].iloc[-1])

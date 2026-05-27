@@ -1,3 +1,5 @@
+import os
+import contextlib
 import yfinance as yf
 from datetime import datetime
 
@@ -7,6 +9,18 @@ try:
 except Exception:
     AKSHARE_AVAILABLE = False
 
+_PROXY_KEYS = ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]
+
+@contextlib.contextmanager
+def _no_proxy():
+    saved = {k: os.environ.pop(k, None) for k in _PROXY_KEYS}
+    try:
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
 
 def fetch_cn_news(keyword: str, limit: int = 8) -> list[dict]:
     """从东方财富获取A股相关新闻。"""
@@ -14,8 +28,8 @@ def fetch_cn_news(keyword: str, limit: int = 8) -> list[dict]:
         return []
     results = []
     try:
-        # 东方财富全局新闻搜索
-        df = ak.stock_news_em(symbol=keyword)
+        with _no_proxy():
+            df = ak.stock_news_em(symbol=keyword)
         for _, row in df.head(limit).iterrows():
             results.append({
                 "title": row.get("新闻标题", ""),
