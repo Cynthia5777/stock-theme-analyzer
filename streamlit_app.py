@@ -1,4 +1,12 @@
 import os
+
+# 必须在所有其他 import 之前清掉代理，否则 akshare 的 requests session
+# 会在建立时读取代理设置，之后再改环境变量已经来不及
+for _k in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]:
+    os.environ.pop(_k, None)
+os.environ["no_proxy"] = "*"
+os.environ["NO_PROXY"] = "*"
+
 import streamlit as st
 import plotly.graph_objects as go
 import pandas as pd

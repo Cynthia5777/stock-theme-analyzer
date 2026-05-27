@@ -3,16 +3,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# 国内金融数据源不走代理（akshare 访问东方财富等域名）
-_cn_domains = (
-    "eastmoney.com,push2his.eastmoney.com,push2.eastmoney.com,"
-    "finance.sina.com.cn,hq.sinajs.cn,stock.gtimg.cn,"
-    "datacenter-web.eastmoney.com,nufm.dfcfw.com"
-)
-_existing = os.environ.get("no_proxy", "")
-_merged = f"{_existing},{_cn_domains}" if _existing else _cn_domains
-os.environ["no_proxy"] = _merged
-os.environ["NO_PROXY"] = _merged
+# 所有请求绕过本地代理直连（akshare session 在 import 时创建，必须在启动前设置）
+# 云端部署无代理不影响；本地开发时 DeepSeek/东方财富/Yahoo Finance 均可直连
+os.environ["no_proxy"] = "*"
+os.environ["NO_PROXY"] = "*"
 
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
