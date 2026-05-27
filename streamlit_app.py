@@ -99,29 +99,52 @@ if run_btn:
     stocks   = result["stocks"]
     news     = result["news"]
 
-    # ── 顶部摘要 ──────────────────────────────────────────
-    outlook_color = {
-        "乐观": "tag-green", "中性": "tag-gray", "谨慎": "tag-red"
-    }.get(analysis.get("outlook", "")[:2], "tag-gray")
+    # 构建个股评级快查表
+    stock_views = {v["code"]: v for v in analysis.get("stock_views", [])}
+
+    # ── 顶部摘要行 ────────────────────────────────────────
+    outlook = analysis.get("outlook", "中性")
+    outlook_color = {"乐观": "tag-green", "中性": "tag-gray", "谨慎": "tag-red"}.get(outlook, "tag-gray")
+    stance_colors = {
+        "强烈推荐": "#16a34a", "推荐": "#2563eb", "中性": "#9ca3af", "回避": "#dc2626"
+    }
 
     st.markdown(f"### {analysis.get('summary', theme)}")
-    st.markdown(
-        f'<span class="{outlook_color}">展望：{analysis.get("outlook", "")}</span>',
-        unsafe_allow_html=True,
-    )
+    col_tag1, col_tag2, _ = st.columns([1, 2, 5])
+    col_tag1.markdown(f'<span class="{outlook_color}">展望：{outlook}</span>', unsafe_allow_html=True)
+    col_tag2.markdown(f'<span class="tag-gray" style="font-size:0.8rem">{analysis.get("outlook_reason","")}</span>', unsafe_allow_html=True)
     st.markdown("")
 
-    # ── 三列：逻辑 / 影响 / 风险 ─────────────────────────
+    # ── 第一行：投资逻辑 / 与共识差异 / 产业链分析 ──────
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.markdown('<div class="section-label">投资逻辑</div>', unsafe_allow_html=True)
-        st.info(analysis.get("logic", ""))
+        st.markdown('<div class="section-label">核心投资逻辑</div>', unsafe_allow_html=True)
+        st.info(analysis.get("investment_logic", analysis.get("logic", "")))
     with c2:
-        st.markdown('<div class="section-label">标的影响</div>', unsafe_allow_html=True)
-        st.success(analysis.get("impact", ""))
+        st.markdown('<div class="section-label">与市场共识的差异</div>', unsafe_allow_html=True)
+        st.success(analysis.get("consensus_diff", analysis.get("impact", "")))
     with c3:
-        st.markdown('<div class="section-label">风险因素</div>', unsafe_allow_html=True)
-        st.warning(analysis.get("risks", ""))
+        st.markdown('<div class="section-label">产业链利润分配</div>', unsafe_allow_html=True)
+        st.warning(analysis.get("chain_analysis", analysis.get("risks", "")))
+
+    # ── 第二行：催化剂 / 风险 / 证伪条件 ────────────────
+    catalysts = analysis.get("catalysts", [])
+    risks     = analysis.get("risks", [])
+    falsification = analysis.get("falsification", "")
+
+    ca, rb, fc = st.columns(3)
+    with ca:
+        st.markdown('<div class="section-label">催化剂</div>', unsafe_allow_html=True)
+        for item in (catalysts if isinstance(catalysts, list) else [catalysts]):
+            st.markdown(f"<div class='card' style='padding:0.5rem 0.75rem;margin-bottom:0.4rem'>▲ {item}</div>", unsafe_allow_html=True)
+    with rb:
+        st.markdown('<div class="section-label">主要风险</div>', unsafe_allow_html=True)
+        for item in (risks if isinstance(risks, list) else [risks]):
+            st.markdown(f"<div class='card' style='padding:0.5rem 0.75rem;margin-bottom:0.4rem;border-left:3px solid #dc2626'>▼ {item}</div>", unsafe_allow_html=True)
+    with fc:
+        st.markdown('<div class="section-label">证伪条件</div>', unsafe_allow_html=True)
+        if falsification:
+            st.markdown(f"<div class='card' style='padding:0.5rem 0.75rem;border-left:3px solid #f59e0b;font-size:0.85rem'>{falsification}</div>", unsafe_allow_html=True)
 
     st.divider()
 
@@ -132,22 +155,39 @@ if run_btn:
         st.markdown("#### 相关标的走势")
         for s in stocks:
             df: pd.DataFrame | None = s.get("df")
-            pct = s.get("pct_change")
+            pct   = s.get("pct_change")
             price = s.get("current_price")
-            err = s.get("error")
+            err   = s.get("error")
+            view  = stock_views.get(s["code"], {})
 
-            pct_str = f"{'+' if pct and pct > 0 else ''}{pct}%" if pct is not None else "N/A"
+            pct_str   = f"{'+' if pct and pct > 0 else ''}{pct}%" if pct is not None else "N/A"
             pct_color = "#16a34a" if (pct or 0) > 0 else "#dc2626"
+            stance    = view.get("stance", "")
+            sc        = stance_colors.get(stance, "#9ca3af")
 
-            header_cols = st.columns([3, 1, 1])
-            header_cols[0].markdown(f"**{s['name']}** `{s['code']}`  <span style='color:#9ca3af;font-size:0.8rem'>{s.get('reason','')}</span>", unsafe_allow_html=True)
+            # 标题行：公司名 + 代码 + 产业链位置 + 评级
+            h1, h2, h3 = st.columns([4, 1, 1])
+            chain_pos = s.get("chain_position", "")
+            chain_tag = f'<span style="background:#eff6ff;color:#2563eb;padding:1px 6px;border-radius:3px;font-size:0.72rem">{chain_pos}</span>' if chain_pos else ""
+            stance_tag = f'<span style="background:{sc}18;color:{sc};padding:1px 6px;border-radius:3px;font-size:0.72rem;font-weight:600">{stance}</span>' if stance else ""
+            h1.markdown(f"**{s['name']}** `{s['code']}` {chain_tag} {stance_tag}", unsafe_allow_html=True)
             if price:
-                header_cols[1].markdown(f"<div style='text-align:right;font-weight:600'>{price}</div>", unsafe_allow_html=True)
+                h2.markdown(f"<div style='text-align:right;font-weight:600'>{price}</div>", unsafe_allow_html=True)
             if pct is not None:
-                header_cols[2].markdown(f"<div style='text-align:right;color:{pct_color};font-weight:600'>{pct_str}</div>", unsafe_allow_html=True)
+                h3.markdown(f"<div style='text-align:right;color:{pct_color};font-weight:600'>{pct_str}</div>", unsafe_allow_html=True)
+
+            # 护城河 & 最大不确定性
+            moat    = view.get("moat", s.get("reason", ""))
+            concern = view.get("concern", "")
+            if moat or concern:
+                mc1, mc2 = st.columns(2)
+                if moat:
+                    mc1.caption(f"护城河：{moat}")
+                if concern:
+                    mc2.caption(f"⚠ {concern}")
 
             if err:
-                st.caption(f"数据获取失败：{err}")
+                st.caption(f"行情获取失败：{err}")
             elif df is not None and not df.empty:
                 fig = go.Figure()
                 fig.add_trace(go.Scatter(
@@ -155,12 +195,12 @@ if run_btn:
                     mode="lines",
                     line=dict(color=pct_color, width=1.8),
                     fill="tozeroy",
-                    fillcolor=f"rgba({'22,163,74' if (pct or 0) > 0 else '220,38,38'},0.08)",
+                    fillcolor=f"rgba({'22,163,74' if (pct or 0) > 0 else '220,38,38'},0.07)",
                     hovertemplate="%{x|%Y-%m-%d}<br>%{y:.2f}<extra></extra>",
                 ))
                 fig.update_layout(
-                    height=160,
-                    margin=dict(l=0, r=0, t=0, b=0),
+                    height=150,
+                    margin=dict(l=0, r=0, t=4, b=0),
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="rgba(0,0,0,0)",
                     xaxis=dict(showgrid=False, showticklabels=True, tickfont=dict(size=10)),
@@ -177,21 +217,30 @@ if run_btn:
         st.markdown("#### 相关新闻")
         if not news:
             st.caption("暂未获取到相关新闻")
-        for n in news:
+
+        # 构建新闻可信度索引
+        news_meta = {item["index"]: item for item in analysis.get("news_summaries", [])}
+
+        for i, n in enumerate(news):
             lang_tag = "🇨🇳" if n.get("lang") == "zh" else "🇺🇸"
-            title = n.get("title", "")
-            url   = n.get("url", "")
-            source = n.get("source", "")
-            date   = n.get("date", "")
-            key_point = n.get("key_point", "")
+            title    = n.get("title", "")
+            url      = n.get("url", "")
+            source   = n.get("source", "")
+            date     = n.get("date", "")
+            meta     = news_meta.get(i + 1, {})
+            key_point   = meta.get("key_point", n.get("key_point", ""))
+            reliability = meta.get("reliability", "")
+
+            rel_color = {"高": "#16a34a", "中": "#d97706", "低": "#dc2626"}.get(reliability, "#9ca3af")
+            rel_tag   = f'<span style="color:{rel_color};font-size:0.72rem">● {reliability}可信度</span>' if reliability else ""
 
             title_html = f'<a href="{url}" target="_blank" style="text-decoration:none;color:#111">{title}</a>' if url else title
 
             st.markdown(f"""
 <div class="card">
   <div class="news-title">{lang_tag} {title_html}</div>
-  <div class="news-meta">{source} · {date}</div>
-  {"<div style='font-size:0.85rem;color:#374151;margin-top:6px'>💡 " + key_point + "</div>" if key_point else ""}
+  <div class="news-meta">{source} · {date} &nbsp; {rel_tag}</div>
+  {"<div style='font-size:0.83rem;color:#374151;margin-top:6px;line-height:1.5'>💡 " + key_point + "</div>" if key_point else ""}
 </div>
 """, unsafe_allow_html=True)
 
