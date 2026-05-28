@@ -1,10 +1,4 @@
 import os
-
-for _k in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]:
-    os.environ.pop(_k, None)
-os.environ["no_proxy"] = "*"
-os.environ["NO_PROXY"] = "*"
-
 import streamlit as st
 
 # set_page_config 必须是第一个 st.* 调用

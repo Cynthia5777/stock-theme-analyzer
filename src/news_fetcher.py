@@ -1,29 +1,34 @@
+from __future__ import annotations
+
 import time
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+from urllib.parse import quote
+
 import requests
 import yfinance as yf
 from datetime import datetime
 
 from src.stock_data import cn_to_yf
 
-_DIRECT = {"http": None, "https": None}
+# 东方财富直连（绕过 VPN 代理，走中国 IP）
+_DIRECT  = {"http": None, "https": None}
 _HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
 
 
-def fetch_cn_news(keyword: str, cn_stocks: list[str] | None = None, limit: int = 8) -> list[dict]:
-    """
-    A股新闻抓取策略（依次尝试，直至凑足 limit 条）：
-    1. 东方财富关键词搜索（国内直连有效）
-    2. Yahoo Finance 个股新闻（VPN 环境回退，.SS/.SZ）
-    3. 新浪财经搜索 JSON API
-    """
+def _fetch_eastmoney_news(keyword: str, limit: int = 8) -> list[dict]:
+    """东方财富新闻搜索，显式绕过代理走中国直连。"""
     results: list[dict] = []
-
-    # 1. 东方财富
     try:
         url = "https://np-listapi.eastmoney.com/comm/wap/getListInfo"
-        params = {"client": "wap", "type": "1", "keyword": keyword, "pageSize": limit, "pageIndex": 1}
-        resp = requests.get(url, params=params, proxies=_DIRECT, headers=_HEADERS, timeout=8)
-        for item in resp.json().get("data", {}).get("list", [])[:limit]:
+        params = {
+            "client": "wap", "type": "1",
+            "mTypeAndCode": "0",
+            "keyword": keyword,
+            "pageSize": limit, "pageIndex": 1,
+        }
+        resp = requests.get(url, params=params, proxies=_DIRECT, headers=_HEADERS, timeout=6)
+        for item in (resp.json().get("data") or {}).get("list", [])[:limit]:
             title = item.get("title", "")
             if title:
                 results.append({
@@ -35,47 +40,58 @@ def fetch_cn_news(keyword: str, cn_stocks: list[str] | None = None, limit: int =
                 })
     except Exception:
         pass
+    return results
 
-    # 2. Yahoo Finance 个股新闻（VPN 环境回退，加间隔避免限速）
-    if len(results) < 3 and cn_stocks:
-        for code in cn_stocks[:4]:
-            time.sleep(0.5)
-            for item in fetch_us_news(cn_to_yf(code), 3):
-                results.append(item)
-            if len(results) >= limit:
-                break
 
-    # 3. 新浪财经搜索
-    if len(results) < 3:
-        try:
-            url3 = "https://search.sina.com.cn/json.php"
-            params3 = {"q": keyword, "range": "all", "c": "news", "num": limit, "page": 1}
-            resp3 = requests.get(url3, params=params3, headers=_HEADERS, timeout=8)
-            for item in resp3.json().get("result", {}).get("list", [])[:limit]:
-                title = item.get("intro", item.get("title", ""))
-                if title:
-                    results.append({
-                        "title": title,
-                        "url": item.get("url", ""),
-                        "source": item.get("media", "新浪财经"),
-                        "date": str(item.get("datetime", ""))[:10],
-                        "lang": "zh",
-                    })
-        except Exception:
-            pass
-
-    return results[:limit]
+def _fetch_google_news_cn(keyword: str, limit: int = 8) -> list[dict]:
+    """
+    Google News RSS 中文搜索。
+    不设置 proxies（自动走系统代理 / VPN PAC），
+    在云端（无代理）也能直接访问 Google。
+    来源覆盖：证券时报、财新、第一财经、财联社、新浪财经、AASTOCKS 等。
+    """
+    results: list[dict] = []
+    try:
+        q = quote(f"{keyword} 股票")
+        url = f"https://news.google.com/rss/search?q={q}&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+        resp = requests.get(url, headers=_HEADERS, timeout=10)
+        resp.raise_for_status()
+        root = ET.fromstring(resp.content)
+        for item in root.findall(".//item")[:limit]:
+            title   = item.findtext("title", "")
+            link    = item.findtext("link", "")
+            pub     = item.findtext("pubDate", "")
+            src_el  = item.find("source")
+            source  = src_el.text if src_el is not None else "Google News"
+            try:
+                date_str = parsedate_to_datetime(pub).strftime("%Y-%m-%d") if pub else ""
+            except Exception:
+                date_str = pub[:10] if pub else ""
+            # RSS title 格式："文章标题 - 来源"，拆开
+            if " - " in title:
+                title, source = title.rsplit(" - ", 1)
+            if title.strip():
+                results.append({
+                    "title": title.strip(),
+                    "url": link,
+                    "source": source.strip(),
+                    "date": date_str,
+                    "lang": "zh",
+                })
+    except Exception:
+        pass
+    return results
 
 
 def fetch_us_news(ticker: str, limit: int = 8) -> list[dict]:
-    results = []
+    results: list[dict] = []
     try:
         tf = yf.Ticker(ticker)
         for item in (tf.news or [])[:limit]:
             content = item.get("content", {})
-            title = content.get("title", item.get("title", ""))
-            url = content.get("canonicalUrl", {}).get("url", "") or item.get("link", "")
-            pub = content.get("pubDate", item.get("providerPublishTime", ""))
+            title   = content.get("title", item.get("title", ""))
+            url     = content.get("canonicalUrl", {}).get("url", "") or item.get("link", "")
+            pub     = content.get("pubDate", item.get("providerPublishTime", ""))
             if isinstance(pub, int):
                 pub = datetime.fromtimestamp(pub).strftime("%Y-%m-%d")
             elif pub:
@@ -86,6 +102,34 @@ def fetch_us_news(ticker: str, limit: int = 8) -> list[dict]:
     except Exception:
         pass
     return results
+
+
+def fetch_cn_news(keyword: str, cn_stocks: list[str] | None = None, limit: int = 8) -> list[dict]:
+    """
+    A股中文新闻抓取优先级：
+    1. 东方财富（直连中国 IP，API 有效时速度最快）
+    2. Google News RSS（经 VPN/系统代理访问，覆盖证券时报/财新/财联社等）
+    3. Yahoo Finance 个股英文新闻（兜底）
+    """
+    results: list[dict] = []
+
+    # 1. 东方财富（直连）
+    results += _fetch_eastmoney_news(keyword, limit)
+
+    # 2. Google News RSS（主力中文源）
+    if len(results) < 3:
+        results += _fetch_google_news_cn(keyword, limit - len(results))
+
+    # 3. Yahoo Finance 英文兜底（限速保护）
+    if len(results) < 3 and cn_stocks:
+        for code in cn_stocks[:3]:
+            time.sleep(0.4)
+            for item in fetch_us_news(cn_to_yf(code), 2):
+                results.append(item)
+            if len(results) >= limit:
+                break
+
+    return results[:limit]
 
 
 def fetch_news(
