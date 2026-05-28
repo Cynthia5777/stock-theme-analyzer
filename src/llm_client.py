@@ -1,6 +1,6 @@
 import json
 from openai import OpenAI
-from src.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, NEWS_LIMIT
+from src.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, DEEPSEEK_ANALYSIS_MODEL, NEWS_LIMIT
 
 
 def _get_client() -> OpenAI:
@@ -134,9 +134,8 @@ def generate_analysis(
 
     client = _get_client()
     resp = client.chat.completions.create(
-        model=DEEPSEEK_MODEL,
+        model=DEEPSEEK_ANALYSIS_MODEL,
         messages=[{"role": "user", "content": prompt}],
-        temperature=0.6,
     )
     raw = resp.choices[0].message.content.strip()
     raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
