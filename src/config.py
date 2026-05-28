@@ -3,8 +3,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# 所有请求绕过本地代理直连（akshare session 在 import 时创建，必须在启动前设置）
-# 云端部署无代理不影响；本地开发时 DeepSeek/东方财富/Yahoo Finance 均可直连
 os.environ["no_proxy"] = "*"
 os.environ["NO_PROXY"] = "*"
 
