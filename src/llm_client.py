@@ -8,7 +8,6 @@ def _get_client() -> OpenAI:
 
 
 def identify_stocks(theme: str, market: str) -> list[dict]:
-    """根据主题和市场，返回相关股票列表，按产业链层级分类。"""
     market_hint = {
         "CN": "只返回A股（沪深两市）股票，使用6位数字代码",
         "HK": "只返回港股股票，使用数字.HK格式",
@@ -52,7 +51,6 @@ def generate_analysis(
     stocks: list[dict],
     news_items: list[dict],
 ) -> dict:
-    """以买方分析师视角生成结构化主题研究报告。"""
     stocks_text = "\n".join(
         f"- {s['name']}({s['code']}) [{s.get('chain_position','中游')}]: "
         f"现价 {s.get('current_price', 'N/A')}  "
@@ -103,6 +101,26 @@ def generate_analysis(
       "concern": "最大不确定性（20字以内）"
     }}
   ],
+
+  "stock_comparison": [
+    {{
+      "code": "股票代码",
+      "name": "公司名",
+      "valuation_view": "高估/合理/低估",
+      "upside_pct": 预期涨幅数字（整数，可为负）,
+      "risk_reward": "高/中/低",
+      "suggested_weight": 建议仓位占比数字（所有标的之和为100，整数）,
+      "vs_peers": "相对同业的核心差异（25字以内）"
+    }}
+  ],
+
+  "position_analysis": {{
+    "stance": "积极做多/温和做多/中性/谨慎",
+    "top_pick": "首选标的代码",
+    "diversification": "集中/均衡/分散",
+    "entry_timing": "当前建仓时机评估（40字以内）",
+    "portfolio_risk": "主要组合层面风险（30字以内）"
+  }},
 
   "outlook": "乐观/中性/谨慎",
   "outlook_reason": "展望理由，必须指出最关键的观察变量（60字以内）",

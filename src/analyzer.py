@@ -3,14 +3,6 @@ from src.config import NEWS_LIMIT
 
 
 def run_analysis(theme: str, market: str) -> dict:
-    """
-    完整分析流程：
-    1. LLM识别相关股票
-    2. 并行拉取股价数据
-    3. 拉取新闻
-    4. LLM生成报告
-    返回结构化结果供前端渲染。
-    """
     # Step 1: 识别股票
     stocks = llm_client.identify_stocks(theme, market)
 
@@ -22,13 +14,13 @@ def run_analysis(theme: str, market: str) -> dict:
         enriched["df"] = data.get("df")
         enriched_stocks.append(enriched)
 
-    # Step 3: 拉取新闻
-    news = news_fetcher.fetch_news(theme, stocks, market, NEWS_LIMIT)
+    # Step 3: 拉取新闻（A股传入代码列表以支持 VPN 环境回退）
+    cn_codes = [s["code"] for s in stocks if s["market"] == "CN"]
+    news = news_fetcher.fetch_news(theme, stocks, market, NEWS_LIMIT, cn_codes=cn_codes)
 
     # Step 4: LLM分析
     analysis = llm_client.generate_analysis(theme, market, enriched_stocks, news)
 
-    # 把新闻摘要和原始新闻合并（对齐index）
     summaries = {item["index"]: item["key_point"] for item in analysis.get("news_summaries", [])}
     for i, n in enumerate(news):
         n["key_point"] = summaries.get(i + 1, "")

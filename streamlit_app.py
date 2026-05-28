@@ -1,7 +1,5 @@
 import os
 
-# 必须在所有其他 import 之前清掉代理，否则 akshare 的 requests session
-# 会在建立时读取代理设置，之后再改环境变量已经来不及
 for _k in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]:
     os.environ.pop(_k, None)
 os.environ["no_proxy"] = "*"
@@ -11,7 +9,6 @@ import streamlit as st
 import plotly.graph_objects as go
 import pandas as pd
 
-# 云端部署时从 st.secrets 注入环境变量，本地从 .env 读取
 try:
     for _k, _v in st.secrets.items():
         if _k not in os.environ:
@@ -22,7 +19,6 @@ except Exception:
 from src.config import MARKET_OPTIONS, DEEPSEEK_API_KEY
 from src.analyzer import run_analysis
 
-# ── 页面配置 ─────────────────────────────────────────────
 st.set_page_config(
     page_title="主观主题分析仪",
     page_icon="📈",
@@ -30,7 +26,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# ── 样式 ─────────────────────────────────────────────────
 st.markdown("""
 <style>
     .main-title { font-size: 2rem; font-weight: 700; margin-bottom: 0; }
@@ -47,21 +42,19 @@ st.markdown("""
                   padding:0.75rem 1rem; text-align:center; }
     .metric-val { font-size:1.4rem; font-weight:700; }
     .metric-lbl { font-size:0.75rem; color:#6b7280; }
+    .comp-table th { background:#f3f4f6; font-size:0.78rem; font-weight:600; color:#374151; }
+    .comp-table td { font-size:0.82rem; }
     div[data-testid="stHorizontalBlock"] { gap: 0.75rem; }
 </style>
 """, unsafe_allow_html=True)
 
-
-# ── 标题 ─────────────────────────────────────────────────
 st.markdown('<div class="main-title">📈 主观主题分析仪</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub-title">输入投资主题，AI 自动识别相关标的、分析逻辑、汇总新闻</div>', unsafe_allow_html=True)
+st.markdown('<div class="sub-title">输入投资主题，AI 自动识别相关标的、分析逻辑、汇总新闻、对比仓位敞口</div>', unsafe_allow_html=True)
 
-# ── API Key 检查 ──────────────────────────────────────────
 if not DEEPSEEK_API_KEY:
     st.error("未检测到 DEEPSEEK_API_KEY，请在 .env 文件中配置后重启。")
     st.stop()
 
-# ── 输入区 ────────────────────────────────────────────────
 col_input, col_market, col_btn = st.columns([4, 1.5, 1])
 with col_input:
     theme = st.text_input(
@@ -70,17 +63,14 @@ with col_input:
         label_visibility="collapsed",
     )
 with col_market:
-    market_label = st.selectbox(
-        "市场",
-        list(MARKET_OPTIONS.keys()),
-        label_visibility="collapsed",
-    )
+    market_label = st.selectbox("市场", list(MARKET_OPTIONS.keys()), label_visibility="collapsed")
 with col_btn:
     run_btn = st.button("开始分析", type="primary", use_container_width=True)
 
 st.divider()
 
-# ── 主逻辑 ────────────────────────────────────────────────
+CHART_COLORS = ["#2563eb", "#16a34a", "#dc2626", "#d97706", "#7c3aed", "#0891b2", "#be185d", "#65a30d"]
+
 if run_btn:
     if not theme.strip():
         st.warning("请输入投资主题")
@@ -99,10 +89,9 @@ if run_btn:
     stocks   = result["stocks"]
     news     = result["news"]
 
-    # 构建个股评级快查表
     stock_views = {v["code"]: v for v in analysis.get("stock_views", [])}
 
-    # ── 顶部摘要行 ────────────────────────────────────────
+    # ── 顶部摘要 ────────────────────────────────────────────
     outlook = analysis.get("outlook", "中性")
     outlook_color = {"乐观": "tag-green", "中性": "tag-gray", "谨慎": "tag-red"}.get(outlook, "tag-gray")
     stance_colors = {
@@ -115,21 +104,21 @@ if run_btn:
     col_tag2.markdown(f'<span class="tag-gray" style="font-size:0.8rem">{analysis.get("outlook_reason","")}</span>', unsafe_allow_html=True)
     st.markdown("")
 
-    # ── 第一行：投资逻辑 / 与共识差异 / 产业链分析 ──────
+    # ── 投资逻辑 / 共识差异 / 产业链 ────────────────────────
     c1, c2, c3 = st.columns(3)
     with c1:
         st.markdown('<div class="section-label">核心投资逻辑</div>', unsafe_allow_html=True)
-        st.info(analysis.get("investment_logic", analysis.get("logic", "")))
+        st.info(analysis.get("investment_logic", ""))
     with c2:
         st.markdown('<div class="section-label">与市场共识的差异</div>', unsafe_allow_html=True)
-        st.success(analysis.get("consensus_diff", analysis.get("impact", "")))
+        st.success(analysis.get("consensus_diff", ""))
     with c3:
         st.markdown('<div class="section-label">产业链利润分配</div>', unsafe_allow_html=True)
-        st.warning(analysis.get("chain_analysis", analysis.get("risks", "")))
+        st.warning(analysis.get("chain_analysis", ""))
 
-    # ── 第二行：催化剂 / 风险 / 证伪条件 ────────────────
-    catalysts = analysis.get("catalysts", [])
-    risks     = analysis.get("risks", [])
+    # ── 催化剂 / 风险 / 证伪 ────────────────────────────────
+    catalysts     = analysis.get("catalysts", [])
+    risks         = analysis.get("risks", [])
     falsification = analysis.get("falsification", "")
 
     ca, rb, fc = st.columns(3)
@@ -148,7 +137,142 @@ if run_btn:
 
     st.divider()
 
-    # ── 标的走势 + 新闻 两栏 ──────────────────────────────
+    # ════════════════════════════════════════════════════════
+    # 新增：个股横向对比 + 仓位敞口分析
+    # ════════════════════════════════════════════════════════
+    comp_left, comp_right = st.columns([3, 2], gap="large")
+
+    with comp_left:
+        st.markdown("#### 相对表现对比（归一化）")
+        stocks_with_data = [s for s in stocks if s.get("df") is not None and not s["df"].empty]
+        if len(stocks_with_data) >= 2:
+            fig_cmp = go.Figure()
+            for i, s in enumerate(stocks_with_data):
+                df_s = s["df"].copy()
+                base = df_s["close"].iloc[0]
+                df_s["norm"] = (df_s["close"] / base) * 100
+                pct = s.get("pct_change", 0) or 0
+                clr = CHART_COLORS[i % len(CHART_COLORS)]
+                fig_cmp.add_trace(go.Scatter(
+                    x=df_s["date"], y=df_s["norm"],
+                    mode="lines",
+                    name=f"{s['name']} ({'+' if pct > 0 else ''}{pct}%)",
+                    line=dict(color=clr, width=1.8),
+                    hovertemplate="%{x|%Y-%m-%d}  %{y:.1f}<extra>" + s["name"] + "</extra>",
+                ))
+            fig_cmp.add_hline(y=100, line_dash="dot", line_color="#d1d5db", line_width=1)
+            fig_cmp.update_layout(
+                height=270,
+                margin=dict(l=0, r=0, t=4, b=0),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                xaxis=dict(showgrid=False, tickfont=dict(size=10)),
+                yaxis=dict(showgrid=True, gridcolor="#f3f4f6", tickfont=dict(size=10), title="归一（100基准）"),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10)),
+            )
+            st.plotly_chart(fig_cmp, use_container_width=True, config={"displayModeBar": False})
+        else:
+            st.caption("不足2只标的有行情数据，无法生成对比图")
+
+        # 个股对比指标表
+        comparison = analysis.get("stock_comparison", [])
+        if comparison:
+            st.markdown('<div class="section-label" style="margin-top:0.5rem">个股核心指标对比</div>', unsafe_allow_html=True)
+            valuation_color = {"高估": "#dc2626", "合理": "#16a34a", "低估": "#2563eb"}
+            rr_color = {"高": "#16a34a", "中": "#d97706", "低": "#dc2626"}
+            rows_html = ""
+            for row in comparison:
+                vc = valuation_color.get(row.get("valuation_view", ""), "#6b7280")
+                rc = rr_color.get(row.get("risk_reward", ""), "#6b7280")
+                upside = row.get("upside_pct", "—")
+                upside_str = f"{'+' if isinstance(upside, (int,float)) and upside > 0 else ''}{upside}%" if isinstance(upside, (int, float)) else str(upside)
+                upside_color = "#16a34a" if isinstance(upside, (int,float)) and upside > 0 else "#dc2626"
+                rows_html += f"""
+<tr>
+  <td style="font-weight:600">{row.get('name','')}<br><span style="color:#9ca3af;font-size:0.72rem">{row.get('code','')}</span></td>
+  <td style="color:{vc};font-weight:600">{row.get('valuation_view','—')}</td>
+  <td style="color:{upside_color};font-weight:600">{upside_str}</td>
+  <td style="color:{rc}">{row.get('risk_reward','—')}</td>
+  <td style="font-weight:700">{row.get('suggested_weight','—')}%</td>
+  <td style="color:#6b7280;font-size:0.78rem">{row.get('vs_peers','')}</td>
+</tr>"""
+            table_html = f"""
+<table class="comp-table" style="width:100%;border-collapse:collapse">
+  <thead>
+    <tr style="background:#f3f4f6">
+      <th style="padding:6px 8px;text-align:left">标的</th>
+      <th style="padding:6px 8px;text-align:left">估值</th>
+      <th style="padding:6px 8px;text-align:left">预期涨幅</th>
+      <th style="padding:6px 8px;text-align:left">风险收益</th>
+      <th style="padding:6px 8px;text-align:left">建议仓位</th>
+      <th style="padding:6px 8px;text-align:left">相对优势</th>
+    </tr>
+  </thead>
+  <tbody>{rows_html}</tbody>
+</table>"""
+            st.markdown(table_html, unsafe_allow_html=True)
+
+    with comp_right:
+        st.markdown("#### 仓位敞口建议")
+        pos = analysis.get("position_analysis", {})
+        comparison = analysis.get("stock_comparison", [])
+
+        # 仓位饼图
+        if comparison:
+            labels = [f"{r.get('name','')}\n{r.get('code','')}" for r in comparison]
+            values = [r.get("suggested_weight", 0) for r in comparison]
+            colors_pie = [CHART_COLORS[i % len(CHART_COLORS)] for i in range(len(comparison))]
+            fig_pie = go.Figure(go.Pie(
+                labels=labels,
+                values=values,
+                hole=0.52,
+                marker=dict(colors=colors_pie, line=dict(color="#fff", width=2)),
+                textinfo="label+percent",
+                textfont=dict(size=10),
+                hovertemplate="%{label}<br>建议仓位：%{value}%<extra></extra>",
+            ))
+            stance_label = pos.get("stance", "")
+            fig_pie.update_layout(
+                height=240,
+                margin=dict(l=0, r=0, t=4, b=0),
+                paper_bgcolor="rgba(0,0,0,0)",
+                showlegend=False,
+                annotations=[dict(
+                    text=f"<b>{stance_label}</b>",
+                    x=0.5, y=0.5, font_size=13, showarrow=False,
+                )],
+            )
+            st.plotly_chart(fig_pie, use_container_width=True, config={"displayModeBar": False})
+
+        if pos:
+            stance = pos.get("stance", "")
+            stance_c = {"积极做多": "#16a34a", "温和做多": "#2563eb", "中性": "#9ca3af", "谨慎": "#dc2626"}.get(stance, "#6b7280")
+            top_pick = pos.get("top_pick", "")
+            divers = pos.get("diversification", "")
+
+            col_p1, col_p2 = st.columns(2)
+            col_p1.markdown(f"<div style='background:{stance_c}18;border:1px solid {stance_c}40;border-radius:6px;padding:6px 10px;text-align:center'>"
+                            f"<div style='color:{stance_c};font-weight:700;font-size:0.9rem'>{stance}</div>"
+                            f"<div style='color:#6b7280;font-size:0.72rem'>整体仓位方向</div></div>", unsafe_allow_html=True)
+            col_p2.markdown(f"<div style='background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:6px 10px;text-align:center'>"
+                            f"<div style='color:#2563eb;font-weight:700;font-size:0.9rem'>{divers}</div>"
+                            f"<div style='color:#6b7280;font-size:0.72rem'>分散度</div></div>", unsafe_allow_html=True)
+
+            st.markdown("")
+            if top_pick:
+                top_name = next((r.get("name","") for r in comparison if r.get("code") == top_pick), top_pick)
+                st.markdown(f"**首选标的：** `{top_pick}` {top_name}")
+
+            entry = pos.get("entry_timing", "")
+            port_risk = pos.get("portfolio_risk", "")
+            if entry:
+                st.markdown(f"<div class='card' style='padding:0.5rem 0.75rem;font-size:0.83rem'>🕐 <b>建仓时机：</b>{entry}</div>", unsafe_allow_html=True)
+            if port_risk:
+                st.markdown(f"<div class='card' style='padding:0.5rem 0.75rem;font-size:0.83rem;border-left:3px solid #f59e0b'>⚠ <b>组合风险：</b>{port_risk}</div>", unsafe_allow_html=True)
+
+    st.divider()
+
+    # ── 个股走势 + 新闻 ──────────────────────────────────────
     left, right = st.columns([3, 2], gap="large")
 
     with left:
@@ -165,10 +289,9 @@ if run_btn:
             stance    = view.get("stance", "")
             sc        = stance_colors.get(stance, "#9ca3af")
 
-            # 标题行：公司名 + 代码 + 产业链位置 + 评级
             h1, h2, h3 = st.columns([4, 1, 1])
-            chain_pos = s.get("chain_position", "")
-            chain_tag = f'<span style="background:#eff6ff;color:#2563eb;padding:1px 6px;border-radius:3px;font-size:0.72rem">{chain_pos}</span>' if chain_pos else ""
+            chain_pos  = s.get("chain_position", "")
+            chain_tag  = f'<span style="background:#eff6ff;color:#2563eb;padding:1px 6px;border-radius:3px;font-size:0.72rem">{chain_pos}</span>' if chain_pos else ""
             stance_tag = f'<span style="background:{sc}18;color:{sc};padding:1px 6px;border-radius:3px;font-size:0.72rem;font-weight:600">{stance}</span>' if stance else ""
             h1.markdown(f"**{s['name']}** `{s['code']}` {chain_tag} {stance_tag}", unsafe_allow_html=True)
             if price:
@@ -176,7 +299,6 @@ if run_btn:
             if pct is not None:
                 h3.markdown(f"<div style='text-align:right;color:{pct_color};font-weight:600'>{pct_str}</div>", unsafe_allow_html=True)
 
-            # 护城河 & 最大不确定性
             moat    = view.get("moat", s.get("reason", ""))
             concern = view.get("concern", "")
             if moat or concern:
@@ -218,16 +340,15 @@ if run_btn:
         if not news:
             st.caption("暂未获取到相关新闻")
 
-        # 构建新闻可信度索引
         news_meta = {item["index"]: item for item in analysis.get("news_summaries", [])}
 
         for i, n in enumerate(news):
-            lang_tag = "🇨🇳" if n.get("lang") == "zh" else "🇺🇸"
-            title    = n.get("title", "")
-            url      = n.get("url", "")
-            source   = n.get("source", "")
-            date     = n.get("date", "")
-            meta     = news_meta.get(i + 1, {})
+            lang_tag    = "🇨🇳" if n.get("lang") == "zh" else "🇺🇸"
+            title       = n.get("title", "")
+            url         = n.get("url", "")
+            source      = n.get("source", "")
+            date        = n.get("date", "")
+            meta        = news_meta.get(i + 1, {})
             key_point   = meta.get("key_point", n.get("key_point", ""))
             reliability = meta.get("reliability", "")
 
@@ -245,7 +366,6 @@ if run_btn:
 """, unsafe_allow_html=True)
 
 else:
-    # 空状态提示
     st.markdown("""
 <div style="text-align:center;padding:4rem 0;color:#9ca3af">
   <div style="font-size:3rem">📊</div>
