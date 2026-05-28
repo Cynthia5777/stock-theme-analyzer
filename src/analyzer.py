@@ -1,3 +1,4 @@
+import time
 from src import llm_client, stock_data, news_fetcher
 from src.config import NEWS_LIMIT
 
@@ -6,9 +7,11 @@ def run_analysis(theme: str, market: str) -> dict:
     # Step 1: 识别股票
     stocks = llm_client.identify_stocks(theme, market)
 
-    # Step 2: 补充股价数据
+    # Step 2: 补充股价数据（yfinance 有限速，每次请求间隔 0.4s）
     enriched_stocks = []
-    for s in stocks:
+    for i, s in enumerate(stocks):
+        if i > 0:
+            time.sleep(0.4)
         data = stock_data.fetch_stock(s["code"], s["market"])
         enriched = {**s, **{k: v for k, v in data.items() if k != "df"}}
         enriched["df"] = data.get("df")

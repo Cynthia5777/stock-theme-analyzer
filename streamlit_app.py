@@ -6,6 +6,15 @@ os.environ["no_proxy"] = "*"
 os.environ["NO_PROXY"] = "*"
 
 import streamlit as st
+
+# set_page_config 必须是第一个 st.* 调用
+st.set_page_config(
+    page_title="主观主题分析仪",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
 import plotly.graph_objects as go
 import pandas as pd
 
@@ -18,13 +27,6 @@ except Exception:
 
 from src.config import MARKET_OPTIONS, DEEPSEEK_API_KEY
 from src.analyzer import run_analysis
-
-st.set_page_config(
-    page_title="主观主题分析仪",
-    page_icon="📈",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
 
 st.markdown("""
 <style>

@@ -1,3 +1,4 @@
+import time
 import requests
 import yfinance as yf
 from datetime import datetime
@@ -35,9 +36,10 @@ def fetch_cn_news(keyword: str, cn_stocks: list[str] | None = None, limit: int =
     except Exception:
         pass
 
-    # 2. Yahoo Finance 个股新闻（VPN 环境回退）
+    # 2. Yahoo Finance 个股新闻（VPN 环境回退，加间隔避免限速）
     if len(results) < 3 and cn_stocks:
         for code in cn_stocks[:4]:
+            time.sleep(0.5)
             for item in fetch_us_news(cn_to_yf(code), 3):
                 results.append(item)
             if len(results) >= limit:
